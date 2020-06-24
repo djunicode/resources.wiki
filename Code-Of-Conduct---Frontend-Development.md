@@ -10,12 +10,9 @@ Table of Contents
     * [State](#state)
     * [Effects](#effects)
     * [Hooks](#hooks)
-  * [Redux](#redux)
-    * [Actions](#actions)
-    * [Middleware](#middleware)
-    * [Reducers](#reducers)
-    * [Selectors](#selectors)
+    * [Thinking in React](#thinking-in-react)
   * [Browser APIs](#browser-apis)
+  * [HTTP API Integration](#http-api-integration)
   * [Styling](#styling)
   * [Typings](#typings)
   * [Pull Requests](#pull-requests)
@@ -209,230 +206,11 @@ _**Don't**_ write custom hooks when you don't need to observe component lifecycl
 
 > Use your common sense when deciding whether a hook is appropriate.
 
+## Thinking in React
 
+_**[READ THIS PAGE OF DOCUMENTATION.](https://reactjs.org/docs/thinking-in-react.html)**_
 
-# Redux
-
-We use Redux as a predictable, centralised state container to 
-- share application data across unrelated components 
-- manage business logic and service layer interactions
-
-We maintain Redux code is a special directory called `store`.  Then within this directory we split code into files by type, based around Redux high level concepts; actions, reducers, middleware and selectors.
-
-_**Do**_ follow this file structure when defining Redux features.
-
-```
-store/
-  actions.ts
-  middlewares.ts
-  reducers.ts
-  selectors.ts
-```
-
-## Actions
-
-Actions are dispatched by components in order to initiate a change, that change could be updating a value directly in state or it could be making one or more service interaction e.g. API call.
-
-> For now we use Thunks which means you actually call a function which in turns dispatches an action. This is the wrong way around but it's what we have to work with for now.
-
-_**Do**_ declare action types and action creators in a file named `actions.ts`
-
-```typescript
-export enum AppActions {
-  SET_LOADING = "app/SET_LOADING",
-}
-
-export interface SetLoadingAction extends Action {
-  type: AppActions.SET_LOADING;
-  payload: boolean;
-}
-
-export function setLoading(payload: boolean): SetLoadingAction {
-  return { type: AppActions.SET_LOADING, payload };
-}
-
-export type AppActionTypes = SetLoadingAction | ...;
-
-```
-
-
-## Middleware
-
-An important part of the Redux ecosystem is the ability to run middleware against actions dispatched through the store.  If used correctly this can help decouple business logic from components and acts as a service layer based on Redux's unidirectional architecture.
-
-Although it's also possible to use `useEffect` in components to handle simple, single request response operations if generally better to define a middleware function to handle this instead.  This way the code is instantly reusable, it runs outside of the components' lifecycle therefore reducing re-renders and they are easier to test.
-
-> For now we use Redux Thunk middleware to handle async actions.  It means we can't write reactive event based code but it's still better to externalise business logic from the component view logic.
-
-
-## Reducers
-
-Immutability is important to correctly managing state and avoiding side affects that can occur when the state object is directly mutated.  
-
-We don't currently use any specific immutable library so it's down to us as developers to ensure objects and not mutated when updating state.  Generally speaking we use Object and Array spread operators to create new instances of the state object.  It also fine to use Array operators like `filter`, `map`, `reduce` etc as these are handling immutability for you.
-
-_**Do**_ declare state type, initial state and reducer function in a file named `reducer.ts`.
-
-```typescript
-export const appInitialState = {
-  loading: false as boolean,
-  alerts: [] as AlertState[],
-  deviceSettings: [] as DeviceSettings[],
-};
-
-export type AppState = typeof appInitialState;
-
-export function appReducer(state: AppState = appInitialState, action: AppActionTypes): AppState {
-  switch (action.type) {
-    case AppActions.SET_LOADING:
-      return {
-        ...state,
-        loading: action.payload as boolean,
-      };
-    default:
-      return state;
-  }
-}
-```
-
-
-_**Don't**_ mutate state objects or values in reducers.
-
-```typescript
-// BAD
-function reducer(state, actions) {
-  switch case(action.type) {
-    case ActionTypes.SomeAction:
-      // Don't mutate the state object
-      state.someValue = "new";
-      return state;
-    case ActionTypes.OtherAction:
-      // Same applies to objects anywhere within the state object.
-      const other = { state };
-      other.value = "new";
-      return state;
-  }
-}
-
-```
-
-_**Do**_ practice immutability when updating the state object.
-
-```typescript
-// GOOD
-function reducer(state, actions) {
-  switch case(action.type) {
-    case ActionTypes.SomeAction:
-      // Same results here as above using spread operator
-      return { ...state, someValue: "new" };
-    case ActionTypes.OtherAction:
-      // Also works with nested objects
-      return { ...state, other: { ...state.other, value: "new" }};
-  }
-}
-
-```
-
-> Try to keep data structure flat. If you find you are updating deeply nested objects in reducers, then may be you need to rethink the data structure.
-
-_**Don't**_ deconstruct the Action object into type and payload, as the typescript compiler can not infer the correct payload types.
-
-```typescript
-// BAD
-export function featureReducer(
-  state: FeatureState = featureInitialState,
-  { type, payload }: FeatureActionTypes,
-) {
-    switch (type) {
-      case "ACTION": 
-        return { ...state, value: (payload as FeatureTypePayload) };
-    }
-}
-```
-
-```typescript
-// GOOD
-export function featureReducer(
-  state: FeatureState = featureInitialState,
-  action: FeatureActionTypes,
-) {
-    switch (action.type) {
-      case "ACTION": 
-        return { ...state, value: action.payload };
-    }
-}
-```
-
-
-## Selectors
-
-Selectors are a method of retrieving data from the Redux store. You can think of them as getters, although that's a little too simplistic and they are more like projections, you should use them to compose derived view models.  For example, when handling users and workspaces we store the raw data in a normalised form and then use selectors to gather together this normalised data into a denormalised view model.
-
-_**Do**_ declare selector functions in a file named `selectors.ts`.
-
-```typescript
-import { createSelector } from "reselect";
-
-import { AppState } from "./reducer";
-
-export function getApp(state: State) {
-  return state.app;
-}
-
-export const getAlerts = createSelector(getApp, (app: AppState) => app.alerts);
-
-```
-
-
-_**Do**_ define and use named selectors when retrieving data from Redux.  This way they are reusable and easy to test.
-
-```typescript
-// GOOD
-const authenticated = useSelector(isAuthenticated);
-```
-
-_**Don't**_ use ad hoc, or inline selectors in components. They are not reusable, lead to code duplicate and are harder to test.
-
-```typescript
-// BAD
-const { authenticated } = useSelector((state: State) => state.user);
-```
-
-_**Don't**_ define selector values as let and do not mutate the values.
-
-```typescript
-// BAD
-let some = useSelector(getSomeValue);
-some.value = "new";
-```
-
-```typescript
-// GOOD
-const some = useSelector(getSomeValue);
-const new = { ...some, value: "new" }
-``` 
-
-> It's bad practice to mutate any input value as it can lead to unpredictable side effects.
-
-**_Do_** use reselect's createSelector when writing composed, derived or complex selector logic. 
-
-```typescript
-// GOOD
-export const getCurrentWorkspace = createSelector(
-  getMyUser,
-  getWorkspacesState,
-  getUsers,
-  (me: User | undefined, workspaces: WorkspaceState, users: User[]) => {
-    // Here both `.find` and `transformWorkspace` are potentially expensive operations 
-    // which only need to execute when input values have changed.
-    const workspace = workspaces.find(c => c.id === me?.workspaceId);
-    return transformWorkspace(workspace!, users);
-  },
-);
-```
-
-
-> Reselect uses memoization to only re-execute functions where input props have changed.  This can drastically improve the performance of app and reduce expensive transformations on the same data when nothing has changed.
+The article explains how to decide which parts of a design can be broken down into components.
 
 
 # Browser APIs
@@ -505,28 +283,188 @@ function Component() {
   history.push('/login');
   ...
 }
-
-// GOOD - IN REDUX ACTIONS
-import history from "../../routes";
-
-function someAction() {
-  history.push('/login');
-}
 ```
 
 _**Do**_ use Redux middleware to interact with browser APIs, for example localStorage.
 
-```typescript
-// GOOD
-function getSomething(): AppThunk {
-  try {
-    return localStorage.getItem("value-key");
-  } catch (e) { 
-    // log to sentry
-    return null;
-  }
+# HTTP API Integration
+
+Use either browser's `fetch` function or `axios` package to make API calls. However, once decided, stick to it for the whole project.
+
+_**Don't**_ make API calls outside effects.
+
+```tsx
+function Component() {
+  const [data, setData] = useState();
+
+  fetch('/endpoint')
+    .then(res => res.json())
+    .then(json => setData(json))
+    .catch(e => handleError(e));
+
+  return (
+    <>
+      ...
+    </>
+  );
 }
 ```
+
+> This would result in unexpected behaviour like
+> browser sending hundreds of requests per second
+
+_**Do**_ use effects for API calls.
+
+```tsx
+function Component() {
+  const [data, setData] = useState();
+
+  useEffect(() => {
+    fetch('/resource/')
+      .then(res => res.json())
+      .then(json => setData(json))
+      .catch(e => handleError(e));
+  }, []);
+
+  return (
+    <>
+      ...
+    </>
+  );
+}
+```
+
+> The empty `[]` indicates the effect is independant of state.
+> Hence React won't re-run the effect hundreds of times.
+
+_**Do**_ use specialised clients for the task.
+
+```javascript
+const client = axios.create({
+  baseURL: 'http/s base url here',
+  ... // Any extra axios client configurations, same as request config.
+});
+```
+
+> For fetch, create a class with all state related to fetch.
+
+_**Do**_ use request interceptors for adding token from `localStorage`.
+
+```javascript
+client.interceptors.request.use((config) => {
+  const token = localStorage.getItem("token");
+
+  if (!token) {
+    return config;
+  }
+
+  const newConfig = config;
+  newConfig.headers.Authorization = `Bearer ${token}`;
+
+  return newConfig;
+});
+```
+
+_**Don't**_ write fetch calls in each component.
+
+> This makes it difficult to track where the API calls are being made.
+> Also, in case the endpoint has changed, it's difficult to refractor.
+> Furthermore, adding data like authentication token or custom headers
+> will require more work if the API calls are distributed 
+> across the codebase.
+
+_**Do**_ make one file called `sdk.js` or `api.js` which contains all API calls.
+
+```typescript
+// sdk.js
+
+// Name the exported object as per the resource
+// For example, the following is for the `/resource` endpoint
+export const resource = {
+  /**
+   * @param {AxiosRequestConfig} params
+   */
+  list: (params) => client.get(resource, {
+    params,
+  }),
+
+  /**
+   * @param {string} id
+   * @param {AxiosRequestConfig} params
+   */
+  get: (id, params) => client.get(`/resource/${id}`, {
+    params,
+  }),
+
+  /**
+   * @param {object} data
+   * @param {AxiosRequestConfig} params
+   */
+  create: (data, params) => client.post('/resource/', data, {
+    params,
+  }),
+
+  /**
+   * @param {string} id
+   * @param {object} data
+   * @param {AxiosRequestConfig} params
+   */
+  update: (id, data, params) => client.put(`/resource/${id}`, data, {
+    params,
+  }),
+
+  /**
+   * @param {string} id
+   * @param {AxiosRequestConfig} params
+   */
+  delete: (id, params) => client.delete(`/resource/${id}`, {
+    params,
+  }),
+}
+```
+
+```tsx
+// Using in Component.jsx
+
+import { resource } from './sdk';
+
+function Component() {
+  const [data, setData] = useState();
+
+  useEffect(() => {
+    resource
+      .list()
+      .then(res => res.json())
+      .then(json => setData(json))
+      .catch(e => handleError(e));
+  }, []);
+
+  return (
+    <>
+      ...
+    </>
+  );
+}
+```
+
+> Note that it is tricky to write such API calls.
+> However, the 20-30 minutes spent on writing such a file
+> will save dozens of hours of debugging, refractoring, and testing.
+> This also ensures that your API calls are unit testable,
+> as you can write jest tests for this file.
+
+> Some tips for writing an SDK file:
+> 1. You can use the above code and create a "Mixin"
+>     which is a function which takes a base URL like '/resource'
+>     and returns the above object with basic CRUD operations.
+> 2. Write unit tests for the file.
+> 3. Use axios client with interceptors to automatically
+>     add headers like authentication tokens.
+> 4. The above example uses jsdoc, which uses typescript types
+>     to provide intelligent suggestions in VScode for
+>     vanilla javascript functions. Hence you will get
+>     Axios's type suggestions in plain javascript.
+
 
 # Styling
 
@@ -654,6 +592,7 @@ async connect({ protooUrl, deviceId }: { deviceId: string; protooUrl: string }) 
 interface ConnectArgs { deviceId: string; protooUrl: string };
 async connect({ protooUrl, deviceId }: ConnectArgs) {
 ```
+
 
 # Pull Requests
 
